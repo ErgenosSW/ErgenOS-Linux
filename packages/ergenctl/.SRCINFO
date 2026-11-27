@@ -1,8 +1,9 @@
 pkgbase = ergenctl
 	pkgdesc = Diagnostics and recovery utility for ErgenOS
 	pkgver = 1.1.0.dev
-	pkgrel = 13
+	pkgrel = 14
 	url = https://github.com/ErgenosSW/ErgenCTL
+	install = ergenctl.install
 	arch = any
 	license = GPL-3.0-or-later
 	makedepends = desktop-file-utils
@@ -27,7 +28,11 @@ pkgbase = ergenctl
 	optdepends = snap-pac: automatic snapshots around Pacman transactions
 	source = ergenctl-a63a4f59b5202327db693617585379aba1372f15.tar.gz::https://github.com/ErgenosSW/ErgenCTL/archive/a63a4f59b5202327db693617585379aba1372f15.tar.gz
 	source = ergenctl-logo.png
+	source = 90-ergenos-grub-refresh.hook
+	source = ergenos-refresh-normal-grub
 	sha256sums = 7f32c93700af7a88337219224b76b9639ff0849b1823e044ba089965f09684f2
 	sha256sums = 275ae119ab874bef2c61540589ed24902a6234d9b3c5f17147a96bfa48d75701
+	sha256sums = 5df6571ac4d4344447ba1eafdbcd8a2639df6833cf5ecc8c022aa9e5af86488a
+	sha256sums = 749cb16a5c6cab12f90ac2398a66849202d08e239d545d1033536fe58dcf4836
 
 pkgname = ergenctl

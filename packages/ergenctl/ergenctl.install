@@ -1,0 +1,14 @@
+refresh_normal_grub() {
+  if [[ -x /usr/lib/ergenos/ergenos-refresh-normal-grub ]]; then
+    /usr/lib/ergenos/ergenos-refresh-normal-grub ||
+      printf 'ErgenOS: automatic GRUB refresh failed; run ergenctl fix bootloader.\n' >&2
+  fi
+}
+
+post_install() {
+  refresh_normal_grub
+}
+
+post_upgrade() {
+  refresh_normal_grub
+}

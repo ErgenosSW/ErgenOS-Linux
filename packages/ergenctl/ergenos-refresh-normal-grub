@@ -1,0 +1,54 @@
+#!/usr/bin/bash
+
+set -euo pipefail
+
+efi_directory=/boot/efi
+grub_directory=/boot/grub
+loader_path=${efi_directory}/EFI/ErgenOS/grubx64.efi
+fallback_loader=${efi_directory}/EFI/BOOT/BOOTX64.EFI
+secure_boot_state=/var/lib/ergenos/secureboot/state.json
+
+skip() {
+  printf 'ErgenOS: skipping GRUB EFI refresh: %s\n' "$1" >&2
+  exit 0
+}
+
+[[ -d /sys/firmware/efi ]] || skip 'system is not running in UEFI mode'
+/usr/bin/findmnt --mountpoint "${efi_directory}" >/dev/null 2>&1 \
+  || skip '/boot/efi is not mounted'
+[[ -f "${grub_directory}/grub.cfg" ]] \
+  || skip '/boot/grub/grub.cfg does not exist yet'
+
+/usr/bin/grub-install \
+  --target=x86_64-efi \
+  --efi-directory="${efi_directory}" \
+  --bootloader-id=ErgenOS \
+  --no-nvram \
+  --recheck
+
+[[ -f "${loader_path}" ]] || {
+  printf 'ErgenOS: GRUB refresh did not create %s\n' "${loader_path}" >&2
+  exit 1
+}
+
+# Some firmware, including affected Acer systems, ignores the vendor NVRAM
+# entry and starts the removable-media fallback loader instead.  Keep that
+# loader in sync with GRUB modules unless ErgenOS Secure Boot is configured;
+# its fallback chain must use shim and is managed separately.
+if [[ ! -e "${secure_boot_state}" ]]; then
+  /usr/bin/grub-install \
+    --target=x86_64-efi \
+    --efi-directory="${efi_directory}" \
+    --removable \
+    --no-nvram \
+    --recheck
+
+  [[ -f "${fallback_loader}" ]] || {
+    printf 'ErgenOS: GRUB refresh did not create %s\n' "${fallback_loader}" >&2
+    exit 1
+  }
+else
+  printf 'ErgenOS: preserving the Secure Boot fallback loader.\n'
+fi
+
+/usr/bin/grub-mkconfig -o "${grub_directory}/grub.cfg"

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- refresh the normal and firmware-fallback GRUB EFI loaders after GRUB updates
+
 ## [1.3.0] - 2026-11-01
 
 ### Added

@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = grub
+
+[Action]
+Description = Refreshing the ErgenOS UEFI bootloader...
+When = PostTransaction
+Exec = /usr/lib/ergenos/ergenos-refresh-normal-grub

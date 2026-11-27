@@ -2,11 +2,12 @@
 
 pkgname=ergenctl
 pkgver=1.1.0.dev
-pkgrel=13
+pkgrel=14
 pkgdesc='Diagnostics and recovery utility for ErgenOS'
 arch=('any')
 url='https://github.com/ErgenosSW/ErgenCTL'
 license=('GPL-3.0-or-later')
+install=ergenctl.install
 depends=(
   'arch-install-scripts'
   'btrfs-progs'
@@ -37,9 +38,13 @@ _source_dir="ErgenCTL-${_source_commit}"
 source=(
   "${pkgname}-${_source_commit}.tar.gz::${url}/archive/${_source_commit}.tar.gz"
   'ergenctl-logo.png'
+  '90-ergenos-grub-refresh.hook'
+  'ergenos-refresh-normal-grub'
 )
 sha256sums=('7f32c93700af7a88337219224b76b9639ff0849b1823e044ba089965f09684f2'
-            '275ae119ab874bef2c61540589ed24902a6234d9b3c5f17147a96bfa48d75701')
+            '275ae119ab874bef2c61540589ed24902a6234d9b3c5f17147a96bfa48d75701'
+            '5df6571ac4d4344447ba1eafdbcd8a2639df6833cf5ecc8c022aa9e5af86488a'
+            '749cb16a5c6cab12f90ac2398a66849202d08e239d545d1033536fe58dcf4836')
 
 check() {
   cd "${_source_dir}"
@@ -60,4 +65,8 @@ package() {
     "${pkgdir}/usr/share/applications/io.github.ergenossw.ErgenCTL.desktop"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 "${srcdir}/ergenctl-logo.png" "${pkgdir}/usr/share/pixmaps/ergenctl.png"
+  install -Dm644 "${srcdir}/90-ergenos-grub-refresh.hook" \
+    "${pkgdir}/usr/share/libalpm/hooks/90-ergenos-grub-refresh.hook"
+  install -Dm755 "${srcdir}/ergenos-refresh-normal-grub" \
+    "${pkgdir}/usr/lib/ergenos/ergenos-refresh-normal-grub"
 }
