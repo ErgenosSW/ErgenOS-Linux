@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-08
+
+### Changed
+
+- refreshed the Arch Linux package base used by the ISO
+- rebuilt ErgenOS packages against the current Arch Linux repositories
+
 ### Fixed
 
 - refresh the normal and firmware-fallback GRUB EFI loaders after GRUB updates
