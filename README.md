@@ -5,32 +5,13 @@
 </p>
 
 [![Tests](https://github.com/ErgenosSW/ErgenOS-Linux/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ErgenosSW/ErgenOS-Linux/actions/workflows/tests.yml)
-[![Release](https://img.shields.io/badge/release-1.3-blue)](https://github.com/ErgenosSW/ErgenOS-Linux/releases/tag/v1.3.0)
+[![Release](https://img.shields.io/badge/release-1.3.1-blue)](https://github.com/ErgenosSW/ErgenOS-Linux/releases/tag/v1.3.1)
 [![Website](https://img.shields.io/badge/website-ergenossw.github.io-0aa7ff)](https://ergenossw.github.io/ErgenOS-Website/)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
 ErgenOS is an independent Arch Linux based distribution built around GNOME, Btrfs recovery and a graphical installer. It uses Arch repositories and the rolling release model while adding its own installation workflow, system defaults and recovery setup.
 
-The current ISO source version is **ErgenOS 1.3.0**. The final image passed a
-clean VM installation, Secure Boot and snapshot boot testing.
-
-## What's new in 1.3
-
-- Gaming Check in ErgenCTL and ErgenPac.
-- Shared power profiles in GNOME and the optional Hyprland preview.
-- Updated GNOME 51 extensions, including Dash to Dock.
-- Safer GRUB snapshot-menu refreshes.
-
-| Component | Version used for 1.3 |
-| --- | --- |
-| ErgenPac | 1.0.1-3 |
-| ErgenCTL | 1.1.0.dev-13 |
-| ErgenOS Welcome | 1.0.3-1 |
-| ErgenOS theme | 1.2.0-3 |
-| ErgenOS Secure Boot | 0.2.0.dev-6 |
-| ErgenOS Hyprland preview | 0.1.0-33 |
-
-See [CHANGELOG.md](CHANGELOG.md) for details and test scope.
+The current release is **ErgenOS 1.3.1**. See [CHANGELOG.md](CHANGELOG.md) for release changes.
 
 ## Documentation
 
@@ -59,10 +40,10 @@ ErgenOS includes [ErgenCTL](https://github.com/ErgenosSW/ErgenCTL), [ErgenOS Wel
 
 ## Download
 
-Visit the [official ErgenOS website](https://ergenos.dev/), download the
-[complete ErgenOS 1.3 ISO from MediaFire](https://www.mediafire.com/file/jylb20nu3sh3sjq/ergenos-1.3.0-x86_64.iso/file),
+Visit the [official ErgenOS website](https://ergenossw.github.io/ErgenOS-Website/), download the
+[complete ErgenOS 1.3.1 ISO from SourceForge](https://sourceforge.net/projects/ergenos-linux/files/1.3.1/ergenos-1.3.1-x86_64.iso/download),
 or use the split files from the
-[GitHub release](https://github.com/ErgenosSW/ErgenOS-Linux/releases/tag/v1.3.0).
+[GitHub release](https://github.com/ErgenosSW/ErgenOS-Linux/releases/tag/v1.3.1).
 
 For image verification and installation steps, follow the [installation guide](https://ergenossw.github.io/ErgenOS-Wiki/getting-started/installation.html). Experimental post-install support is documented in the [Secure Boot guide](https://ergenossw.github.io/ErgenOS-Wiki/security/secure-boot.html).
 
@@ -83,9 +64,7 @@ ErgenOS has been tested with:
 - Secure Boot through shim and MOK under QEMU/OVMF and on a Lenovo ThinkPad
 - signed `linux-zen`, GRUB and `broadcom-wl-dkms` with Secure Boot enabled
 
-For 1.3, the tests confirmed the live session, clean VM installation,
-default GNOME extensions, power profiles, MOK enrollment, Secure Boot and booting
-a Btrfs snapshot with Secure Boot enabled.
+ErgenOS 1.3.1 was installed and booted in a VM.
 
 Hardware coverage and long-term upgrade testing are still limited.
 
@@ -116,12 +95,12 @@ ErgenOS is not affiliated with or endorsed by Arch Linux. Arch Linux and related
 
 Original ErgenOS work is licensed under GPL-3.0-or-later. Bundled and adapted third-party components keep their respective licenses and copyright notices. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## ISO 1.3 integrity
+## ISO 1.3.1 integrity
 
-File: `ergenos-1.3.0-x86_64.iso` - 2,759,229,440 bytes (2.57 GiB).
+File: `ergenos-1.3.1-x86_64.iso` - 2,774,581,248 bytes (2.58 GiB).
 
 SHA-256 checksum for the complete ISO:
 
 ```text
-e954449d5dd7ad5d73a4cba63d913d5624e8ca6cc450e59b0a39904b6124772b  ergenos-1.3.0-x86_64.iso
+a238aec45a3797326a54ff9d46f4cb4fa7986216b8aa48cb8cdab876917ab686  ergenos-1.3.1-x86_64.iso
 ```
