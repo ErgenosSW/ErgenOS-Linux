@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install AppImage
+Comment=Add an AppImage to ErgenOS
+Exec=ergenos-appimage import --confirm %f
+Icon=application-x-executable
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.appimage;
+Categories=System;

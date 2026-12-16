@@ -1,0 +1,265 @@
+#!/usr/bin/python3
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+APP_DIR = Path.home() / "Applications"
+DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+STATE_DIR = DATA_DIR / "ergenos/appimages"
+INDEX_FILE = STATE_DIR / "index.json"
+DESKTOP_DIR = DATA_DIR / "applications"
+
+
+class AppImageError(Exception):
+    pass
+
+
+def read_index() -> dict[str, dict[str, str]]:
+    try:
+        data = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (json.JSONDecodeError, OSError) as error:
+        raise AppImageError(f"Cannot read the AppImage index: {error}") from error
+    if not isinstance(data, dict):
+        raise AppImageError("The AppImage index has an invalid format")
+    return data
+
+
+def write_index(index: dict[str, dict[str, str]]) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = INDEX_FILE.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps(index, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    os.chmod(temporary, 0o600)
+    temporary.replace(INDEX_FILE)
+
+
+def validate_source(path: Path) -> None:
+    try:
+        info = path.stat()
+    except OSError as error:
+        raise AppImageError(f"Cannot access {path}: {error}") from error
+    if not stat.S_ISREG(info.st_mode):
+        raise AppImageError("Only regular files can be imported")
+    if info.st_size < 16:
+        raise AppImageError("The selected file is too small to be an AppImage")
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(12)
+    except OSError as error:
+        raise AppImageError(f"Cannot read {path}: {error}") from error
+    if header[:4] != b"\x7fELF" or header[8:10] != b"AI":
+        raise AppImageError("The selected file is not a supported AppImage")
+    if header[10] not in (1, 2):
+        raise AppImageError(f"Unsupported AppImage format version: {header[10]}")
+
+
+def file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def clean_name(path: Path) -> str:
+    name = re.sub(r"(?i)\.appimage$", "", path.name).strip()
+    name = re.sub(r"[^A-Za-z0-9._+ -]+", "-", name).strip(" .-")
+    return name or "AppImage"
+
+
+def desktop_path(identifier: str) -> Path:
+    return DESKTOP_DIR / f"ergenos-appimage-{identifier}.desktop"
+
+
+def refresh_desktop_database() -> None:
+    updater = shutil.which("update-desktop-database")
+    if updater:
+        subprocess.run(
+            [updater, str(DESKTOP_DIR)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def install(source: Path) -> dict[str, str]:
+    source = source.expanduser().resolve(strict=True)
+    validate_source(source)
+    digest = file_digest(source)
+    identifier = digest[:16]
+    index = read_index()
+    if identifier in index:
+        return index[identifier]
+
+    display_name = clean_name(source)
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    DESKTOP_DIR.mkdir(parents=True, exist_ok=True)
+    destination = APP_DIR / f"{display_name}-{identifier}.AppImage"
+
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".appimage-", dir=APP_DIR)
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        shutil.copyfile(source, temporary)
+        os.chmod(temporary, 0o755)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+    entry = {
+        "id": identifier,
+        "name": display_name,
+        "path": str(destination),
+        "sha256": digest,
+        "source": str(source),
+    }
+    launcher = desktop_path(identifier)
+    launcher.write_text(
+        "\n".join(
+            (
+                "[Desktop Entry]",
+                "Type=Application",
+                f"Name={display_name}",
+                f"Comment=AppImage managed by ErgenOS",
+                f"Exec=ergenos-appimage run {identifier}",
+                "Icon=application-x-executable",
+                "Terminal=false",
+                "Categories=Utility;",
+                f"X-ErgenOS-AppImage={shlex.quote(str(destination))}",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    os.chmod(launcher, 0o644)
+    index[identifier] = entry
+    write_index(index)
+    refresh_desktop_database()
+    return entry
+
+
+def remove(identifier: str) -> dict[str, str]:
+    index = read_index()
+    try:
+        entry = index[identifier]
+    except KeyError as error:
+        raise AppImageError(f"No managed AppImage with id {identifier}") from error
+
+    managed = Path(entry["path"])
+    try:
+        managed.relative_to(APP_DIR)
+    except ValueError as error:
+        raise AppImageError("Refusing to remove a file outside ~/Applications") from error
+    managed.unlink(missing_ok=True)
+    desktop_path(identifier).unlink(missing_ok=True)
+    del index[identifier]
+    write_index(index)
+    refresh_desktop_database()
+    return entry
+
+
+def run(identifier: str) -> None:
+    index = read_index()
+    try:
+        path = Path(index[identifier]["path"])
+    except KeyError as error:
+        raise AppImageError(f"No managed AppImage with id {identifier}") from error
+    validate_source(path)
+    os.execv(path, [path.name])
+
+
+def confirm_import(path: Path) -> bool:
+    try:
+        import gi
+
+        gi.require_version("Gtk", "4.0")
+        from gi.repository import Gtk
+    except (ImportError, ValueError) as error:
+        raise AppImageError(f"Cannot open the confirmation window: {error}") from error
+
+    Gtk.init()
+    result = {"accepted": False}
+    loop = None
+
+    def response(dialog: Gtk.MessageDialog, response_id: int) -> None:
+        result["accepted"] = response_id == Gtk.ResponseType.ACCEPT
+        dialog.destroy()
+        if loop is not None:
+            loop.quit()
+
+    dialog = Gtk.MessageDialog(
+        text="Install this AppImage?",
+        secondary_text=(
+            f"{path.name}\n\nIt will be copied to ~/Applications and added to "
+            "the application menu. Only continue if you trust its source."
+        ),
+        modal=True,
+    )
+    dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+    dialog.add_button("Install", Gtk.ResponseType.ACCEPT)
+    dialog.connect("response", response)
+
+    from gi.repository import GLib
+
+    loop = GLib.MainLoop()
+    dialog.present()
+    loop.run()
+    return result["accepted"]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Manage AppImages on ErgenOS")
+    commands = parser.add_subparsers(dest="command", required=True)
+    importer = commands.add_parser("import", help="add an AppImage")
+    importer.add_argument("path", type=Path)
+    importer.add_argument("--confirm", action="store_true")
+    commands.add_parser("list", help="list managed AppImages")
+    remover = commands.add_parser("remove", help="remove a managed AppImage")
+    remover.add_argument("id")
+    runner = commands.add_parser("run", help="run a managed AppImage")
+    runner.add_argument("id")
+    return parser
+
+
+def main() -> int:
+    arguments = build_parser().parse_args()
+    try:
+        if arguments.command == "import":
+            source = arguments.path.expanduser()
+            validate_source(source)
+            if arguments.confirm and not confirm_import(source):
+                return 0
+            entry = install(source)
+            print(f"Installed {entry['name']} ({entry['id']})")
+        elif arguments.command == "list":
+            for identifier, entry in sorted(read_index().items()):
+                print(f"{identifier}\t{entry['name']}\t{entry['path']}")
+        elif arguments.command == "remove":
+            entry = remove(arguments.id)
+            print(f"Removed {entry['name']}")
+        elif arguments.command == "run":
+            run(arguments.id)
+    except (AppImageError, OSError) as error:
+        print(f"ergenos-appimage: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

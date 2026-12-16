@@ -174,6 +174,7 @@ validate_profile() {
 package_dirs=(
     packages/calamares
     packages/ergenctl
+    packages/ergenos-appimage
     packages/ergenos-keyring
     packages/ergenos-theme
     packages/ergenos-welcome

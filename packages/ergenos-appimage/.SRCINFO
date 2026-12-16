@@ -1,0 +1,20 @@
+pkgbase = ergenos-appimage
+	pkgdesc = Safe AppImage integration for ErgenOS
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/ErgenosSW/ErgenOS-Linux
+	arch = any
+	license = GPL-3.0-or-later
+	depends = fuse2
+	depends = gtk4
+	depends = python
+	depends = python-gobject
+	depends = shared-mime-info
+	source = ergenos-appimage
+	source = io.github.ergenossw.AppImage.desktop
+	source = ergenos-appimage.xml
+	sha256sums = 12aa76c5eda36531b2a189d1fa8c773902e90225b7bd4adbf2705218e46f1809
+	sha256sums = e76d53b0e67cd5dc17568a8da60c0aeeedcae209a4bc44b473e19ef5b4edc8c9
+	sha256sums = 50e53702f586fa05a703d60c20fd4e59a028addd1e9bef3505e6b5cad0144cb3
+
+pkgname = ergenos-appimage

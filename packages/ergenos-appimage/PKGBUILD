@@ -1,0 +1,27 @@
+# Maintainer: Szymon Pilip <szymon.pilip@ergenos.dev>
+
+pkgname=ergenos-appimage
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Safe AppImage integration for ErgenOS'
+arch=('any')
+url='https://github.com/ErgenosSW/ErgenOS-Linux'
+license=('GPL-3.0-or-later')
+depends=('fuse2' 'gtk4' 'python' 'python-gobject' 'shared-mime-info')
+source=(
+  'ergenos-appimage'
+  'io.github.ergenossw.AppImage.desktop'
+  'ergenos-appimage.xml'
+)
+sha256sums=('12aa76c5eda36531b2a189d1fa8c773902e90225b7bd4adbf2705218e46f1809'
+            'e76d53b0e67cd5dc17568a8da60c0aeeedcae209a4bc44b473e19ef5b4edc8c9'
+            '50e53702f586fa05a703d60c20fd4e59a028addd1e9bef3505e6b5cad0144cb3')
+
+package() {
+  install -Dm755 ergenos-appimage \
+    "${pkgdir}/usr/bin/ergenos-appimage"
+  install -Dm644 io.github.ergenossw.AppImage.desktop \
+    "${pkgdir}/usr/share/applications/io.github.ergenossw.AppImage.desktop"
+  install -Dm644 ergenos-appimage.xml \
+    "${pkgdir}/usr/share/mime/packages/ergenos-appimage.xml"
+}
