@@ -1,12 +1,13 @@
 pkgbase = ergenpac
 	pkgdesc = Graphical package manager and system updater for ErgenOS
-	pkgver = 1.0.1
-	pkgrel = 3
+	pkgver = 1.1.0
+	pkgrel = 1
 	url = https://github.com/ErgenosSW/ErgenPac
 	arch = any
 	license = GPL-3.0-or-later
 	makedepends = meson
 	depends = ergenctl>=1.1.0.dev-9
+	depends = ergenos-appimage>=0.2.0
 	depends = fakeroot
 	depends = flatpak
 	depends = gtk4
@@ -17,7 +18,7 @@ pkgbase = ergenpac
 	depends = polkit
 	depends = python
 	depends = python-gobject
-	source = ergenpac-f1a89b885d1f2a9c3b100b47bfdc86fd508868b6.tar.gz::https://github.com/ErgenosSW/ErgenPac/archive/f1a89b885d1f2a9c3b100b47bfdc86fd508868b6.tar.gz
-	sha256sums = 32a29d7271ec4dee6ccfb11044e5e1d32b153b5741b783423f784fc5f07e8828
+	source = https://github.com/ErgenosSW/ErgenPac/releases/download/v1.1.0/ergenpac-1.1.0.tar.gz
+	sha256sums = d0432fa042f47776abbce1ad043ba70cc03c9c89c93abe7a19e60a583f8c2ad8
 
 pkgname = ergenpac

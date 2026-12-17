@@ -1,21 +1,29 @@
 # Maintainer: Szymon Pilip <szymon.pilip@ergenos.dev>
 
 pkgname=ergenos-appimage
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Safe AppImage integration for ErgenOS'
 arch=('any')
 url='https://github.com/ErgenosSW/ErgenOS-Linux'
 license=('GPL-3.0-or-later')
-depends=('fuse2' 'gtk4' 'python' 'python-gobject' 'shared-mime-info')
+depends=('7zip' 'librsvg' 'libnotify' 'util-linux' 'fuse2' 'gtk4' 'python' 'python-gobject' 'shared-mime-info')
+optdepends=('appimageupdate: online updates via appimageupdatetool')
+checkdepends=('squashfs-tools')
 source=(
+  'test_appimage.py'
   'ergenos-appimage'
   'io.github.ergenossw.AppImage.desktop'
   'ergenos-appimage.xml'
 )
-sha256sums=('12aa76c5eda36531b2a189d1fa8c773902e90225b7bd4adbf2705218e46f1809'
+sha256sums=('6dcc6763531d8b1880f6686c018ab3c29cd9268e038f5ab7d78d546836b8f7e7'
+            '1dc5ac0b349a01d15789e6064d2f5d3ecefa16a8d01900f78b6b66761b33e701'
             'e76d53b0e67cd5dc17568a8da60c0aeeedcae209a4bc44b473e19ef5b4edc8c9'
             '50e53702f586fa05a703d60c20fd4e59a028addd1e9bef3505e6b5cad0144cb3')
+
+check() {
+  python test_appimage.py
+}
 
 package() {
   install -Dm755 ergenos-appimage \

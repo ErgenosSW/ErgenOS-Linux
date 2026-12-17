@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Manage AppImages in ErgenPac 1.1.0 under Software > AppImages.
+- Import icons, show installation notifications and remove managed files with ergenos-appimage 0.2.0.
+- Replace an AppImage from a local file or use appimageupdatetool for supported online updates.
+
 ## [1.3.1] - 2026-12-08
 
 ### Changed

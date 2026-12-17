@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -36,6 +38,11 @@ def read_index() -> dict[str, dict[str, str]]:
         raise AppImageError(f"Cannot read the AppImage index: {error}") from error
     if not isinstance(data, dict):
         raise AppImageError("The AppImage index has an invalid format")
+    for key, item in data.items():
+        if (not re.fullmatch("[0-9a-f]{16}", key) or not isinstance(item, dict)
+                or item.get("id") != key or not all(isinstance(item.get(k), str)
+                for k in ("name", "path", "sha256", "source"))):
+            raise AppImageError("Invalid AppImage entry")
     return data
 
 
@@ -98,80 +105,177 @@ def refresh_desktop_database() -> None:
         )
 
 
-def install(source: Path) -> dict[str, str]:
+def archive_data(path, member):
+    # Extract only to stdout, never create paths supplied by the archive.
+    with tempfile.TemporaryFile() as output:
+        subprocess.run(
+            ["prlimit", "--fsize=4194304", "--as=536870912", "--", "7z", "x",
+             "-so", "-spd", "-tSquashFS" if image_type(path) == 2 else "-tIso",
+             "--", str(path), member],
+            stdout=output, stderr=subprocess.DEVNULL, timeout=10, check=True,
+        )
+        output.seek(0)
+        return output.read()
+
+
+def image_type(path):
+    with path.open("rb") as stream:
+        return stream.read(11)[10]
+
+
+def extract_icon(path):
+    try:
+        member = ".DirIcon"
+        for _ in range(4):
+            data = archive_data(path, member)
+            if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                return data
+            if b"<svg" in data:
+                return subprocess.run(
+                    ["prlimit", "--as=536870912", "--", "rsvg-convert",
+                     "-w", "256", "-h", "256", "-a"],
+                    input=data, capture_output=True, check=True, timeout=10,
+                ).stdout
+            if not data or len(data) > 1024:
+                break
+            # 7z emits the target name for symbolic links.
+            member = os.path.normpath(os.path.join(os.path.dirname(member),
+                                                   data.decode())).lstrip("/")
+            if member.startswith(("-", "@", "..")) or "\x00" in member:
+                break
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def managed_path(entry):
+    path = Path(entry["path"])
+    if path.parent != APP_DIR or not path.name.endswith(f"-{entry['id']}.AppImage"):
+        raise AppImageError("Invalid managed AppImage path")
+    return path
+
+
+def commit_files(index, changes):
+    # Stage on each target filesystem and retain backups until the index commits.
+    with contextlib.ExitStack() as stack:
+        backups = []
+        try:
+            for target, content in changes.items():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                stage = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=target.parent)))
+                backup = stage / "old"
+                if target.is_symlink() or target.is_file():
+                    target.replace(backup)
+                elif target.exists():
+                    raise AppImageError(f"Unexpected directory: {target}")
+                backups.append((target, backup))
+                if isinstance(content, Path):
+                    content.replace(target)
+                elif content is not None:
+                    new = stage / "new"
+                    new.write_bytes(content)
+                    new.replace(target)
+            write_index(index)
+        except BaseException:
+            for target, backup in reversed(backups):
+                target.unlink(missing_ok=True)
+                if backup.exists() or backup.is_symlink():
+                    backup.replace(target)
+            raise
+    refresh_desktop_database()
+
+
+def install(source: Path, identifier=None, expected=None, online=False):
     source = source.expanduser().resolve(strict=True)
     validate_source(source)
-    digest = file_digest(source)
-    identifier = digest[:16]
-    index = read_index()
-    if identifier in index:
-        return index[identifier]
-
-    display_name = clean_name(source)
     APP_DIR.mkdir(parents=True, exist_ok=True)
-    DESKTOP_DIR.mkdir(parents=True, exist_ok=True)
-    destination = APP_DIR / f"{display_name}-{identifier}.AppImage"
-
-    descriptor, temporary_name = tempfile.mkstemp(prefix=".appimage-", dir=APP_DIR)
-    os.close(descriptor)
-    temporary = Path(temporary_name)
-    try:
+    with tempfile.TemporaryDirectory(dir=APP_DIR) as directory:
+        temporary = Path(directory) / "new"
         shutil.copyfile(source, temporary)
-        os.chmod(temporary, 0o755)
-        temporary.replace(destination)
-    finally:
-        temporary.unlink(missing_ok=True)
+        validate_source(temporary)
+        digest = file_digest(temporary)
+        temporary.chmod(0o755)
+        index = read_index()
+        previous = index.get(identifier)
+        if identifier is not None:
+            if not previous or previous["sha256"] != expected:
+                raise AppImageError("Installation changed. Refresh and retry.")
+            if previous["sha256"] == digest and managed_path(previous).exists():
+                raise AppImageError("This version is already installed.")
+        else:
+            for item in index.values():
+                if item["sha256"] == digest:
+                    previous = item
+                    break
+            identifier = previous["id"] if previous else digest[:16]
+            while not previous and identifier in index:
+                identifier = os.urandom(8).hex()
+        if any(e["sha256"] == digest and key != identifier for key, e in index.items()):
+            raise AppImageError("This file is already managed as another application.")
+        name = previous["name"] if previous else clean_name(source)
+        destination = managed_path(previous) if previous else APP_DIR / f"{name}-{identifier}.AppImage"
+        if not previous and destination.exists():
+            raise AppImageError("Destination already exists.")
+        icon = STATE_DIR / f"{identifier}.png"
+        data = extract_icon(temporary)
+        icon_name = str(icon) if data or (previous and icon.is_file()) else "application-x-executable"
+        entry = dict(id=identifier, name=name, path=str(destination), sha256=digest,
+                     source=previous["source"] if online else str(source), icon=icon_name)
+        launcher = (
+            "[Desktop Entry]\nType=Application\n"
+            f"Name={name}\nComment=AppImage managed by ErgenOS\n"
+            f"Exec=ergenos-appimage run {identifier}\nIcon={icon_name}\n"
+            "Terminal=false\nCategories=Utility;\n"
+            f"X-ErgenOS-AppImage={shlex.quote(str(destination))}\n"
+        )
+        index[identifier] = entry
+        changes = {desktop_path(identifier): launcher.encode(), destination: temporary}
+        if data:
+            changes[icon] = data
+        commit_files(index, changes)
+        return entry
 
-    entry = {
-        "id": identifier,
-        "name": display_name,
-        "path": str(destination),
-        "sha256": digest,
-        "source": str(source),
-    }
-    launcher = desktop_path(identifier)
-    launcher.write_text(
-        "\n".join(
-            (
-                "[Desktop Entry]",
-                "Type=Application",
-                f"Name={display_name}",
-                f"Comment=AppImage managed by ErgenOS",
-                f"Exec=ergenos-appimage run {identifier}",
-                "Icon=application-x-executable",
-                "Terminal=false",
-                "Categories=Utility;",
-                f"X-ErgenOS-AppImage={shlex.quote(str(destination))}",
-                "",
-            )
-        ),
-        encoding="utf-8",
-    )
-    os.chmod(launcher, 0o644)
-    index[identifier] = entry
-    write_index(index)
-    refresh_desktop_database()
-    return entry
+
+def update(identifier, source):
+    old = read_index().get(identifier)
+    if not old:
+        raise AppImageError("Unknown AppImage")
+    if source:
+        return install(source, identifier, old["sha256"])
+    tool = shutil.which("appimageupdatetool")
+    if not tool:
+        raise AppImageError("Install appimageupdatetool or choose a local file.")
+    with tempfile.TemporaryDirectory(dir=APP_DIR) as directory:
+        copy = Path(directory) / "current.AppImage"
+        shutil.copyfile(managed_path(old), copy)
+        try:
+            result = subprocess.run([tool, copy.name], cwd=directory, stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            raise AppImageError("Update timed out.")
+        if result.returncode:
+            raise AppImageError(result.stderr[-500:] or "Online update failed or unsupported.")
+        candidates = [p for p in Path(directory).glob("*.AppImage")
+                      if not p.is_symlink() and p.is_file() and file_digest(p) != old["sha256"]]
+        if len(candidates) != 1:
+            raise AppImageError("No unique new version found. Try updating from a file.")
+        return install(candidates[0], identifier, old["sha256"], online=True)
 
 
-def remove(identifier: str) -> dict[str, str]:
+def remove(identifier):
     index = read_index()
-    try:
-        entry = index[identifier]
-    except KeyError as error:
-        raise AppImageError(f"No managed AppImage with id {identifier}") from error
-
-    managed = Path(entry["path"])
-    try:
-        managed.relative_to(APP_DIR)
-    except ValueError as error:
-        raise AppImageError("Refusing to remove a file outside ~/Applications") from error
-    managed.unlink(missing_ok=True)
-    desktop_path(identifier).unlink(missing_ok=True)
-    del index[identifier]
-    write_index(index)
-    refresh_desktop_database()
+    entry = index.pop(identifier, None)
+    if not entry:
+        raise AppImageError("Unknown AppImage")
+    commit_files(index, {managed_path(entry): None, desktop_path(identifier): None,
+                         STATE_DIR / f"{identifier}.png": None})
     return entry
+
+
+def notify(title, name):
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["notify-send", "-a", "ErgenPac", "--", title, name],
+                       timeout=5, stderr=subprocess.DEVNULL)
 
 
 def run(identifier: str) -> None:
@@ -229,7 +333,10 @@ def build_parser() -> argparse.ArgumentParser:
     importer = commands.add_parser("import", help="add an AppImage")
     importer.add_argument("path", type=Path)
     importer.add_argument("--confirm", action="store_true")
-    commands.add_parser("list", help="list managed AppImages")
+    commands.add_parser("list", help="list managed AppImages").add_argument("--json", action="store_true")
+    updater = commands.add_parser("update")
+    updater.add_argument("id")
+    updater.add_argument("path", nargs="?", type=Path)
     remover = commands.add_parser("remove", help="remove a managed AppImage")
     remover.add_argument("id")
     runner = commands.add_parser("run", help="run a managed AppImage")
@@ -245,11 +352,24 @@ def main() -> int:
             validate_source(source)
             if arguments.confirm and not confirm_import(source):
                 return 0
+        if arguments.command in ("import", "remove", "update"):
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            lock = (STATE_DIR / ".lock").open("a")
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if arguments.command == "import":
             entry = install(source)
+            notify("AppImage installed", entry["name"])
             print(f"Installed {entry['name']} ({entry['id']})")
         elif arguments.command == "list":
+            if arguments.json:
+                print(json.dumps(list(read_index().values())))
+                return 0
             for identifier, entry in sorted(read_index().items()):
                 print(f"{identifier}\t{entry['name']}\t{entry['path']}")
+        elif arguments.command == "update":
+            entry = update(arguments.id, arguments.path)
+            notify("AppImage updated", entry["name"])
+            print(f"Updated {entry['name']}")
         elif arguments.command == "remove":
             entry = remove(arguments.id)
             print(f"Removed {entry['name']}")
